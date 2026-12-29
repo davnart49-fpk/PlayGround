@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Turbo 3v3</title>
+  <style>
+    :global(*) { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #091426; font-family: Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif; color: white; touch-action: none; }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+    #ui { position: fixed; inset: 0; pointer-events: none; }
+    .top { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; }
+    .team-score { min-width: 58px; height: 58px; border-radius: 16px; display:grid; place-items:center; font-size: 38px; text-shadow: 0 3px 0 rgba(0,0,0,.25); }
+    .score-blue { background:#1f75df; border:3px solid #78baff; } .score-red { background:#df4a4a; border:3px solid #ff8a78; }
+    #clock { width: 82px; height: 58px; display:grid; place-items:center; background:rgba(8,17,35,.88); border:2px solid rgba(255,255,255,.18); border-radius:16px; font:700 26px/1 Arial; }
+    #title { position:absolute; top:24px; left:28px; font-size:26px; letter-spacing:1px; transform:skew(-7deg); } #title span{color:#62b1ff}
+    #status { position:absolute; left:50%; bottom:23%; transform:translateX(-50%); font-size:28px; text-align:center; opacity:0; transition:.25s; text-shadow:0 3px 8px #001; }
+    #boost { position:absolute; right:25px; top:92px; width:16px; height:150px; background:rgba(0,0,0,.35); border-radius:10px; border:2px solid rgba(255,255,255,.25); overflow:hidden; }
+    #boostFill { position:absolute; left:0; right:0; bottom:0; height:100%; background:linear-gradient(#ffe27a,#ff8c32); box-shadow:0 0 12px #ff9d32; }
+    #boostLabel { position:absolute; right:45px; top:166px; transform:rotate(-90deg); font:800 13px Arial; color:#ffd56a; letter-spacing:2px; }
+    .controls { position:absolute; bottom:20px; pointer-events:auto; } #stick { left:24px; width:132px; height:132px; border-radius:50%; background:rgba(4,12,26,.28); border:3px solid rgba(255,255,255,.16); display:none; }
+    #knob { position:absolute; width:58px; height:58px; left:37px; top:37px; border-radius:50%; background:rgba(255,255,255,.25); border:3px solid rgba(255,255,255,.55); }
+    #actions { right:22px; display:flex; align-items:end; gap:10px; }
+    .action { width:82px; height:82px; border-radius:50%; border:3px solid rgba(255,255,255,.65); background:rgba(255,255,255,.18); color:white; font:900 15px Arial; pointer-events:auto; user-select:none; display:grid; place-items:center; backdrop-filter:blur(4px); }
+    #shoot { width:96px; height:96px; background:rgba(255,172,55,.42); border-color:#ffd08a; } #dash { background:rgba(67,158,255,.42); border-color:#90cbff; }
+    #menu { position:fixed; inset:0; display:grid; place-items:center; background:radial-gradient(circle at 50% 40%,rgba(35,99,160,.35),rgba(5,10,26,.94)); z-index:5; }
+    #card { width:min(420px,88vw); text-align:center; }
+    #card h1 { margin:0; font-size:clamp(52px,10vw,86px); line-height:.82; letter-spacing:-3px; transform:skew(-8deg); text-shadow:0 8px 0 #173b66; } #card h1 i { color:#68baff; font-style:normal; }
+    #card p { color:#9db8d6; font:700 15px Arial; letter-spacing:4px; margin:18px 0 28px; }
+    #play { pointer-events:auto; border:0; border-radius:18px; padding:18px 60px; background:linear-gradient(135deg,#ffc24d,#ff7a32); color:white; font:900 24px Impact; letter-spacing:2px; box-shadow:0 8px 0 #9e4025,0 16px 35px rgba(0,0,0,.35); cursor:pointer; }
+    #play:active { transform:translateY(5px); box-shadow:0 3px 0 #9e4025; }
+    @media (pointer: coarse), (max-width:900px) { #stick { display:block } #title { top:88px; left:16px; font-size:18px } }
+  </style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="ui">
+  <div id="title">TURBO <span>3V3</span></div>
+  <div class="top"><div class="team-score score-blue" id="blueScore">0</div><div id="clock">1:30</div><div class="team-score score-red" id="redScore">0</div></div>
+  <div id="boost"><div id="boostFill"></div></div><div id="boostLabel">BOOST</div><div id="status"></div>
+  <div id="stick" class="controls"><div id="knob"></div></div>
+  <div id="actions" class="controls"><div id="dash" class="action">DASH</div><div id="shoot" class="action">KICK</div></div>
+</div>
+<div id="menu"><div id="card"><h1>TURBO <i>3V3</i></h1><p>SKILL FOOTBALL</p><button id="play">PLAY</button></div></div>
+<script>
+(() => {
+const canvas=document.getElementById('game'), ctx=canvas.getContext('2d');
+let W,H,DPR=1; function resize(){DPR=Math.min(devicePixelRatio||1,2); W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)} addEventListener('resize',resize);resize();
+const keys={}; addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.code==='Space')shoot()}); addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+let playing=false,time=90,blue=0,red=0,last=performance.now(),kickCooldown=0,goalPause=0,particles=[];
+const field={w:0,h:0,x:0,y:0};
+function sizeField(){let scale=Math.min(W/1100,H/650);field.w=Math.max(600,W*.88);field.h=field.w*.54;if(field.h>H*.72){field.h=H*.72;field.w=field.h/0.54}field.x=(W-field.w)/2;field.y=(H-field.h)/2+12}
+addEventListener('resize',sizeField);sizeField();
+const player={x:0,y:0,r:20,vx:0,vy:0,angle:0,boost:100,team:'blue'};
+let ball={x:0,y:0,r:10,vx:0,vy:0}, enemies=[];
+function resetPositions(){sizeField();player.x=field.x+field.w*.22;player.y=field.y+field.h*.5;player.vx=player.vy=0;ball={x:field.x+field.w*.5,y:field.y+field.h*.5,r:11,vx:0,vy:0};enemies=[{x:field.x+field.w*.78,y:field.y+field.h*.22,vx:0,vy:0,r:19,target:0},{x:field.x+field.w*.82,y:field.y+field.h*.78,vx:0,vy:0,r:19,target:0},{x:field.x+field.w*.68,y:field.y+field.h*.5,vx:0,vy:0,r:19,target:0}]}
+resetPositions();
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function shoot(){if(!playing||kickCooldown>0||goalPause)return;let d=Math.hypot(ball.x-player.x,ball.y-player.y);if(d<66){let dx=(ball.x-player.x)/Math.max(d,1),dy=(ball.y-player.y)/Math.max(d,1);ball.vx+=dx*520+player.vx*.25;ball.vy+=dy*520+player.vy*.25;kickCooldown=.3;burst(ball.x,ball.y,'#80caff',10)} }
+let stickActive=false,stickOrigin={x:0,y:0},stickVec={x:0,y:0};const stick=document.getElementById('stick'),knob=document.getElementById('knob');
+function stickMove(e){let t=e.touches?e.touches[0]:e,r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;stickOrigin={x:cx,y:cy};let dx=t.clientX-cx,dy=t.clientY-cy,l=Math.hypot(dx,dy),m=42;if(l>m){dx=dx/l*m;dy=dy/l*m}stickVec={x:dx/m,y:dy/m};knob.style.transform=`translate(${dx}px,${dy}px)`}
+stick.addEventListener('touchstart',e=>{stickActive=true;stickMove(e);e.preventDefault()},{passive:false});stick.addEventListener('touchmove',e=>{if(stickActive)stickMove(e);e.preventDefault()},{passive:false});stick.addEventListener('touchend',()=>{stickActive=false;stickVec={x:0,y:0};knob.style.transform='translate(0,0)'});
+document.getElementById('shoot').addEventListener('pointerdown',e=>{e.preventDefault();shoot()});document.getElementById('dash').addEventListener('pointerdown',e=>{e.preventDefault();dash()});
+function dash(){if(!playing||player.boost<25)return;let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);if(stickActive){dx=stickVec.x;dy=stickVec.y}let l=Math.hypot(dx,dy)||1;player.vx+=dx/l*260;player.vy+=dy/l*260;player.boost-=25;burst(player.x,player.y,'#71d0ff',12)}
+addEventListener('keydown',e=>{if(e.code==='ShiftLeft'||e.code==='ShiftRight')dash()});
+function burst(x,y,c,n){for(let i=0;i<n;i++){let a=Math.random()*Math.PI*2,s=80+Math.random()*180;particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,c,life:1})}}
+function score(side){if(goalPause)return;goalPause=1.8;if(side==='blue'){blue++;document.getElementById('blueScore').textContent=blue}else{red++;document.getElementById('redScore').textContent=red}showStatus(side==='blue'?'BLUE SCORES!':'RED SCORES!','#86caff');burst(ball.x,ball.y,side==='blue'?'#66baff':'#ff756a',35);setTimeout(resetPositions,900)}
+function showStatus(t,c){let s=document.getElementById('status');s.textContent=t;s.style.color=c||'white';s.style.opacity=1;setTimeout(()=>s.style.opacity=0,1100)}
+function update(dt){if(!playing||goalPause>0){if(goalPause>0)goalPause-=dt;return}time-=dt;if(time<=0){time=0;playing=false;let result=blue===red?'DRAW':blue>red?'BLUE WINS!':'RED WINS!';showStatus(result,'#fff');setTimeout(()=>document.getElementById('menu').style.display='grid',700)}kickCooldown=Math.max(0,kickCooldown-dt);
+let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);if(stickActive){dx=stickVec.x;dy=stickVec.y}let l=Math.hypot(dx,dy);if(l>.1){dx/=Math.max(l,1);dy/=Math.max(l,1);player.vx+=dx*950*dt;player.vy+=dy*950*dt;player.angle=Math.atan2(dy,dx)}
+let fr=Math.pow(.82,dt*60);player.vx*=fr;player.vy*=fr;let sp=Math.hypot(player.vx,player.vy);if(sp>330){player.vx*=330/sp;player.vy*=330/sp}player.x+=player.vx*dt;player.y+=player.vy*dt;player.boost=Math.min(100,player.boost+16*dt);
+let pad=player.r+12;player.x=clamp(player.x,field.x+pad,field.x+field.w-pad);player.y=clamp(player.y,field.y+pad,field.y+field.h-pad);
+for(let e of enemies){let tx=ball.x,ty=ball.y;if(Math.abs(ball.vx)<20&&e.target===0){tx=field.x+field.w*.68+(e.target-1)*20}let ex=tx-e.x,ey=ty-e.y,l=Math.hypot(ex,ey)||1;e.vx+=ex/l*470*dt;e.vy+=ey/l*470*dt;let ef=Math.pow(.86,dt*60);e.vx*=ef;e.vy*=ef;e.x+=e.vx*dt;e.y+=e.vy*dt;e.x=clamp(e.x,field.x+e.r,field.x+field.w-e.r);e.y=clamp(e.y,field.y+e.r,field.y+field.h-e.r);if(dist(e,ball)<e.r+ball.r){let a=Math.atan2(ball.y-e.y,ball.x-e.x);ball.vx+=Math.cos(a)*300;ball.vy+=Math.sin(a)*300}}
+ball.vx*=Math.pow(.988,dt*60);ball.vy*=Math.pow(.988,dt*60);ball.x+=ball.vx*dt;ball.y+=ball.vy*dt;ball.vx=clamp(ball.vx,-650,650);ball.vy=clamp(ball.vy,-650,650);
+let left=field.x+12,right=field.x+field.w-12,top=field.y+12,bottom=field.y+field.h-12,goalH=field.h*.25,goalTop=field.y+(field.h-goalH)/2,goalBottom=goalTop+goalH;if(ball.y>goalTop&&ball.y<goalBottom){if(ball.x<field.x+3){score('red');return}if(ball.x>field.x+field.w-3){score('blue');return}}if(ball.x<left){ball.x=left;ball.vx=Math.abs(ball.vx)*.72}else if(ball.x>right){ball.x=right;ball.vx=-Math.abs(ball.vx)*.72}if(ball.y<top){ball.y=top;ball.vy=Math.abs(ball.vy)*.72}else if(ball.y>bottom){ball.y=bottom;ball.vy=-Math.abs(ball.vy)*.72}
+if(dist(player,ball)<player.r+ball.r){let a=Math.atan2(ball.y-player.y,ball.x-player.x);let push=170+Math.hypot(player.vx,player.vy)*.35;ball.vx+=Math.cos(a)*push*dt*10;ball.vy+=Math.sin(a)*push*dt*10}
+for(let i=particles.length-1;i>=0;i--){let p=particles[i];p.life-=dt*1.8;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.96;p.vy*=.96;if(p.life<=0)particles.splice(i,1)}
+document.getElementById('boostFill').style.height=player.boost+'%';let s=Math.ceil(time);document.getElementById('clock').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function draw(){ctx.clearRect(0,0,W,H);let sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#16385b');sky.addColorStop(1,'#091426');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ctx.save();ctx.beginPath();ctx.roundRect(field.x,field.y,field.w,field.h,24);ctx.clip();ctx.fillStyle='#2da265';ctx.fillRect(field.x,field.y,field.w,field.h);for(let i=0;i<10;i++){ctx.fillStyle=i%2?'rgba(255,255,255,.035)':'rgba(0,0,0,.025)';ctx.fillRect(field.x+i*field.w/10,field.y,field.w/10,field.h)}ctx.strokeStyle='rgba(255,255,255,.72)';ctx.lineWidth=3;ctx.strokeRect(field.x+8,field.y+8,field.w-16,field.h-16);ctx.beginPath();ctx.arc(field.x+field.w/2,field.y+field.h/2,field.h*.18,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(field.x+field.w/2,field.y+8);ctx.lineTo(field.x+field.w/2,field.y+field.h-8);ctx.stroke();ctx.restore();
+let goalH=field.h*.25,goalTop=field.y+(field.h-goalH)/2;ctx.fillStyle='rgba(255,255,255,.16)';ctx.fillRect(field.x-18,goalTop,18,goalH);ctx.fillRect(field.x+field.w,goalTop,18,goalH);ctx.strokeStyle='rgba(255,255,255,.82)';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(field.x,goalTop);ctx.lineTo(field.x-18,goalTop);ctx.lineTo(field.x-18,goalTop+goalH);ctx.lineTo(field.x,goalTop+goalH);ctx.moveTo(field.x+field.w,goalTop);ctx.lineTo(field.x+field.w+18,goalTop);ctx.lineTo(field.x+field.w+18,goalTop+goalH);ctx.lineTo(field.x+field.w,goalTop+goalH);ctx.stroke();
+function character(p,team,controlled=false){ctx.save();ctx.translate(p.x,p.y);ctx.shadowColor='rgba(0,0,0,.35)';ctx.shadowBlur=8;ctx.shadowOffsetY=5;ctx.beginPath();ctx.ellipse(0,p.r*.85,p.r*.85,p.r*.28,0,0,Math.PI*2);ctx.fillStyle='rgba(0,0,0,.18)';ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(0,0,p.r,0,Math.PI*2);ctx.fillStyle=team==='blue'?'#2d82df':'#e44d4d';ctx.fill();ctx.lineWidth=5;ctx.strokeStyle=team==='blue'?'#83c4ff':'#ff9487';ctx.stroke();ctx.beginPath();ctx.arc(0,-2,p.r*.58,0,Math.PI*2);ctx.fillStyle='rgba(255,255,255,.12)';ctx.fill();ctx.fillStyle='white';ctx.font='900 '+(p.r*.8)+'px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(controlled?'1':'2',0,2);ctx.restore()}
+for(let e of enemies)character(e,'red');character(player,'blue',true);
+ctx.save();ctx.translate(ball.x,ball.y);ctx.shadowColor='rgba(0,0,0,.4)';ctx.shadowBlur=10;ctx.shadowOffsetY=6;ctx.beginPath();ctx.arc(0,0,ball.r,0,Math.PI*2);ctx.fillStyle='#f7f2df';ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle='#c4bfae';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#26384d';ctx.beginPath();ctx.moveTo(0,-5);ctx.lineTo(5,-1);ctx.lineTo(3,5);ctx.lineTo(-3,5);ctx.lineTo(-5,-1);ctx.closePath();ctx.fill();ctx.restore();
+for(let p of particles){ctx.globalAlpha=p.life;ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,3+p.life*3,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1}
+function loop(now){let dt=Math.min((now-last)/1000,.033);last=now;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+document.getElementById('play').addEventListener('click',()=>{document.getElementById('menu').style.display='none';playing=true;time=90;blue=0;red=0;document.getElementById('blueScore').textContent='0';document.getElementById('redScore').textContent='0';resetPositions();showStatus('KICK OFF!','#fff')});
+})();
+</script>
+</body>
+</html>
