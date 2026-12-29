@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Kick Rush 3v3</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main id="gameShell">
+    <header class="topbar">
+      <div class="brand"><span class="ballMini"></span><span>KICK RUSH</span></div>
+      <div class="scoreboard">
+        <div class="team cyan"><span class="teamName">BLUE</span><b id="scoreBlue">0</b></div>
+        <div class="clock"><span id="roundLabel">ROUND 1</span><b id="timer">60</b></div>
+        <div class="team coral"><b id="scoreRed">0</b><span class="teamName">RED</span></div>
+      </div>
+      <button id="pauseBtn" class="iconBtn" aria-label="Pause">Ⅱ</button>
+    </header>
+
+    <section id="arena" aria-label="Football pitch">
+      <canvas id="gameCanvas"></canvas>
+
+      <div id="startOverlay" class="overlay">
+        <div class="modal">
+          <div class="eyebrow">3 vs 3 • QUICK MATCH</div>
+          <h1>KICK RUSH</h1>
+          <p>Score before the clock runs out.<br>Activate <b>Super Rush</b> for a burst of power.</p>
+          <button id="startBtn" class="primaryBtn">START MATCH</button>
+          <div class="controlsHint"><span>WASD / ARROWS</span><b>MOVE</b><span>SPACE</span><b>SHOOT</b><span>SHIFT</span><b>TACKLE</b></div>
+        </div>
+      </div>
+
+      <div id="pauseOverlay" class="overlay hidden">
+        <div class="modal compact">
+          <div class="eyebrow">MATCH PAUSED</div>
+          <button id="resumeBtn" class="primaryBtn">RESUME</button>
+          <button id="restartBtn" class="secondaryBtn">RESTART</button>
+        </div>
+      </div>
+
+      <div id="countdown" class="countdown hidden">GO!</div>
+
+      <div id="mobileControls" class="mobileControls">
+        <div id="joystick" class="joystick"><div id="stick" class="stick"></div></div>
+        <div class="actionButtons">
+          <button id="dashBtn" class="action dash">⚡<small>DASH</small></button>
+          <button id="shootBtn" class="action shoot">●<small>SHOOT</small></button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>
